@@ -1,0 +1,19 @@
+{
+ "versoes": {
+  "numpy": "2.4.6",
+  "pandas": "2.2.3",
+  "cv2": "5.1.0",
+  "torch": "2.14.1+cu130",
+  "ultralytics": "8.4.230",
+  "python": "3.13.16",
+  "seed": 7
+ },
+ "device": "cuda",
+ "data_video": "2026-11-06",
+ "n_quadros": 47,
+ "n_validos": 44,
+ "fonte_caixas": "CLASSICO (YOLO sem detec\u00e7\u00f5es)",
+ "n_mascaras_aprovadas": 29,
+ "revisado": true,
+ "ts": "2026-12-07 19:36:15"
+}
