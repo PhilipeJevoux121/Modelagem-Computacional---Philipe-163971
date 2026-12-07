@@ -3,7 +3,7 @@
 
 Autor: Philipe Costa Jevoux (RA 163971) · UNIFESP · Disciplina: Modelagem Computacional (Profa. Raquel Lobosco)
 
-> **Estado atual (honesto).** Executados e verificados: extração de quadros, estabilização da câmera, controle de qualidade, segmentação clássica, atributos, Δc, ERA5, super-resolução. **Preparados, mas ainda não executados no Colab (GPU): treino/validação do YOLO em dados externos e SAM 2.** Sem anotação manual do vídeo, ainda não há métricas de acurácia (IoU/mAP) contra verdade de campo.
+> **Estado atual (honesto).** Executados e verificados: extração de quadros, estabilização da câmera, controle de qualidade, segmentação clássica, atributos, Δc, ERA5, super-resolução. **Executado no Colab (T4): duas rodadas de treino/validação do YOLO em dados externos (Pyro-SDIS; depois Pyro-SDIS + IJmond). Em ambas o detector não encontrou a pluma do vídeo (resultado negativo, ver §7). SAM 2: a executar com caixas do método clássico.** Sem anotação manual do vídeo, ainda não há métricas de acurácia (IoU/mAP) contra verdade de campo.
 
 ## 1. Introdução e objetivo
 Plumas variam em forma, extensão, orientação, densidade aparente e contraste. O projeto monta um fluxo reprodutível — detecção (YOLO) → segmentação (SAM 2) → atributos → deslocamento aparente → comparação com o vento ERA5 — e o aplica a um **vídeo real** de usina de cana (São Martinho, Pradópolis-SP), deixando explícitas as incertezas de resolução, geolocalização e escala meteorológica.
@@ -11,7 +11,7 @@ Plumas variam em forma, extensão, orientação, densidade aparente e contraste.
 ## 2. Perguntas de pesquisa (verificáveis com os dados)
 | # | Pergunta | Como é respondida | Estado |
 |---|---|---|---|
-| P1 | O detector identifica a pluma do vídeo, treinado só em outras câmeras? Há confusão com nuvens/neblina? | `02_treino_yolo_colab`: validação externa (câmeras Pyro-SDIS não vistas no treino), teste no vídeo, taxa de falso alarme em negativos | a executar |
+| P1 | O detector identifica a pluma do vídeo, treinado só em outras câmeras? Há confusão com nuvens/neblina? | `02_treino_yolo_colab`: validação externa, teste em câmeras inéditas, teste no vídeo, falsos alarmes em negativos | **respondida (negativo)**: detecta bem fumaça industrial de câmeras inéditas (IJmond: mAP50 0,59), mas **0 de 44** quadros do vídeo com detecção, nas duas rodadas (§7) |
 | P2 | A segmentação representa de forma consistente a forma visível? | máscara do SAM 2 × clássica (consistência) e **revisão visual** (aprovada/parcial/rejeitada); IoU contra máscaras manuais, se houver | parcial |
 | P3 | Como área, orientação e centroide variam entre quadros consecutivos? | `caracterizacao_pluma.csv`, `deslocamentos_temporais.csv` | **respondida (clássico)**: área 4,5% (mediana), inclinação ~5°, Δc mediano 29 px/0,5 s |
 | P4 | O sentido do deslocamento na imagem é compatível com o vento do ERA5? | decomposição do ERA5 em relação ao azimute + sensibilidade | **respondida (qualitativa)**: sinal concorda; magnitude não |
@@ -21,7 +21,7 @@ Plumas variam em forma, extensão, orientação, densidade aparente e contraste.
 
 ## 3. Dados e metadados (detalhes em [`dados/README.md`](dados/README.md))
 - **Vídeo (real):** Usina São Martinho, Pradópolis-SP; 06/11/2026, ~14:00 locais (UTC-3) = 17:00 UTC; Samsung Galaxy S22; 1920×1080, 29,97 fps, 23,5 s; mão livre; céu encoberto. Gravado por um familiar do autor (autorização de uso: *a confirmar*). Câmera ≈ (-21,3172; -48,1297), azimute ≈ 96° (Leste), **ambos aproximados**. 47 quadros (2/s).
-- **Treino/validação do YOLO (externos):** Pyro-SDIS v2.0 (Apache-2.0), dividido **por parceiro/câmera**; **teste independente:** o vídeo inteiro da usina. O IJmond (fumaça industrial, CC BY 4.0) é opcional no notebook (`USAR_IJMOND`) e **não foi usado nesta versão**.
+- **Treino/validação do YOLO (externos):** Pyro-SDIS v2.0 (Apache-2.0, fumaça florestal, dividido **por parceiro/câmera**) e IJmond (CC BY 4.0, fumaça industrial: `kooks_2` para treino/validação, por clipe de data). **Testes independentes:** câmeras IJmond inéditas (`kooks_1`, `hoogovens_6_7`) e o vídeo inteiro da usina. A rodada 1 usou só o Pyro-SDIS; a rodada 2 acrescentou o IJmond.
 - **ERA5 (real):** *single levels*, 06/11/2026 12–22 UTC.
 - **Exemplos que não são pluma:** negativos do Pyro-SDIS (nuvens, neblina, falsos alarmes).
 
@@ -76,8 +76,29 @@ Plumas variam em forma, extensão, orientação, densidade aparente e contraste.
 
 Resultado às 17:00 UTC (14:00 local): u = 1,18, v = −0,41 m/s; **1,25 m/s (4,5 km/h)** para 109° (ESE), de 289° (WNW); t2m 33,5 °C; **transversal +0,28 m/s**, ao longo da visada +1,21 m/s (afastando-se). Na imagem a pluma se desloca para a **direita** (dx/largura ≈ 0,18): o **sentido** é compatível, mas o ERA5 prevê transporte quase ao longo da visada, e a pluma se estende bem mais para o lado. Hipóteses **não testadas**: vento na altura da pluma ≠ vento a 10 m; azimute impreciso (com 76° o transversal sobe a +0,68 m/s; [`sensibilidade_azimute.csv`](results/metrics/sensibilidade_azimute.csv)); perspectiva; empuxo térmico. Há **um único instante** de vento (vídeo de 23 s): comparação qualitativa; compatibilidade de direção é evidência de associação possível, **não prova causal**. ![](results/figures/era5_vento.png)
 
-## 7. Treinamento do YOLO e validação (a executar)
-`notebooks/02_treino_yolo_colab.ipynb`: YOLO11n, 960 px, 40 épocas, semente 7, aumento registrado; **treino/validação em imagens externas (por câmera)**; teste no vídeo próprio (IJmond opcional, desligado); figura com anotação × predição; taxa de falsos alarmes em negativos; pesos em `models/best.pt`. Guia de anotação manual: [`documentacao/GUIA_ANOTACAO.md`](documentacao/GUIA_ANOTACAO.md).
+## 7. Treinamento do YOLO e validação (executado: duas rodadas)
+`notebooks/02_treino_yolo_colab.ipynb`: YOLO11n (Ultralytics 8.4.230, PyTorch 2.14, Tesla T4), 960 px, semente 7, aumento de dados em [`results/config_yolo.json`](results/config_yolo.json). O vídeo próprio (44 quadros válidos) é **só teste**, nunca entra no treino. Classes originais do IJmond (fumaça densa e fraca) unidas em uma só (`pluma`); imagens sem anotação são negativos. Divisão sem vazamento verificada por `checar_vazamento` ([`manifesto_yolo.csv`](results/metrics/manifesto_yolo.csv)).
+
+| | Rodada 1 (só Pyro-SDIS) | Rodada 2 (Pyro-SDIS + IJmond) |
+|---|---|---|
+| Épocas / tempo | 40 / 16 min | 50 / 36 min |
+| Imagens treino · validação · teste IJmond | 779 · 246 · — | 1 583 · 205 · 137 |
+| mAP50 validação Pyro (câmeras inéditas) | 0,587 (246 img, 5 câmeras) | 0,577 (54 img, 4 câmeras) |
+| mAP50 validação IJmond (`kooks_2`, clipes posteriores) | — | 0,751 (151 img) |
+| mAP50 teste IJmond (câmeras **inéditas**) | — | **0,586** (137 img; P 0,61 · R 0,58) |
+| **Quadros do vídeo com detecção (conf ≥ 0,25)** | **0 de 44** | **0 de 44** |
+| Falsos alarmes em negativos de validação | 12/32 (37,5%) | 3/11 (27,3%) |
+
+Arquivos: rodada 2 em `results/metrics/yolo_metricas.csv` e demais `yolo_*`; rodada 1 preservada em [`results/run1_pyro_only/`](results/run1_pyro_only/). ![](results/figures/yolo_treino_curvas.png) ![](results/figures/yolo_video_anotacao_vs_predicao.png)
+
+**Leitura honesta.**
+- O pipeline de detecção **funciona em fumaça industrial de câmeras fixas inéditas** (mAP50 0,59 no teste IJmond), mas **não detectou a pluma do vídeo da usina** em nenhuma das rodadas, mesmo com limiar 0,10 ([`deteccoes_video_yolo.csv`](results/metrics/deteccoes_video_yolo.csv)). Esse é o resultado de P1: o modelo **não generalizou** para este vídeo.
+- **Hipótese principal (não testada): diferença de escala.** As caixas do IJmond têm lado mediano de 88 px (percentil 99: 366 px) em imagens 1920×1080; a pluma do vídeo mede, pela máscara clássica, lado mediano de 526 px, **cerca de 6 vezes maior**, e fica acima de quase todo o treino. Outras causas possíveis: paisagem tropical (árvores, céu encoberto), câmera de celular em mãos, vapor branco muito denso, poucas imagens de treino.
+- **Limites das métricas.** (i) A validação do `kooks_2` usa a mesma câmera do treino, em datas posteriores: é menos independente que o teste e que o Pyro. (ii) A validação do Pyro tem poucas câmeras e **não é a mesma nas duas rodadas** (a amostra do Pyro-SDIS, baixada em *streaming* com a mesma semente, divergiu: só 110 dos 1 025 arquivos coincidem), então as duas colunas **não são comparáveis entre si**; vale o `manifesto_yolo.csv` de cada rodada. (iii) Os falsos alarmes saem de 11 a 32 imagens negativas. (iv) Para o vídeo os rótulos ainda são **automáticos**; com 0 detecções isso não altera a conclusão.
+- As curvas da rodada 2 oscilam bastante (por exemplo, 0,66 na época 24 e 0,29 na 25) e se estabilizam perto de 0,7 na validação conjunta; o melhor valor foi 0,711 (época 44).
+- **Próximos passos possíveis:** inferência em escalas menores (reduzir `imgsz` para a pluma ficar do tamanho das caixas de treino), checando se a hipótese de escala se confirma (`notebooks/03_diagnostico_escala_yolo_colab.ipynb`, a executar); ou treino com aumento de escala mais forte e dados industriais de plumas maiores. Qualquer escolha de escala feita olhando o vídeo é **exploratória**, não avaliação independente.
+
+**Consequência para o SAM 2:** sem caixas do YOLO, o notebook 01 usa caixas do **método clássico** como *prompt* e registra isso (`fonte_caixa` em `cobertura_caixas.csv`). O SAM 2, nesse caso, refina a máscara, mas **não é um fluxo detecção → segmentação** de ponta a ponta.
 
 ## 8. Estrutura do repositório
 ```
@@ -86,9 +107,9 @@ projeto_pluma_real/
 |-- data/ (video/ · frames/ · meteorologia/ · metadados.json)
 |-- dados/README.md          (fontes e licenças)
 |-- documentacao/            (MATRIZ_REQUISITOS · REPRODUCAO · ALTERACOES · GUIA_ANOTACAO)
-|-- models/ (best.pt após o treino · README.md)
-|-- notebooks/ (01_sam2_atributos_era5_colab · 02_treino_yolo_colab)
-|-- results/ (figures/ · masks/ · metrics/)
+|-- models/ (best.pt · pesos_info.json · README.md)
+|-- notebooks/ (01_sam2_atributos_era5_colab · 02_treino_yolo_colab · 03_diagnostico_escala_yolo_colab)
+|-- results/ (figures/ · masks/ · metrics/ · run1_pyro_only/)
 |-- scripts/ (01 extrair+segmentar · 02 análise+ERA5 · 03 super-resolução · geradores dos notebooks)
 |-- src/pluma/ (era5_nc · segmentacao_real · atributos · temporal · superres · dados_yolo · viz · metrics)
 |-- requirements.txt · SHA256SUMS.txt · .gitignore · README.md
@@ -99,7 +120,7 @@ Ordem e comandos em [`documentacao/REPRODUCAO.md`](documentacao/REPRODUCAO.md); 
 
 ## 10. Limitações
 - O Pyro-SDIS é de fumaça **florestal** (câmeras de torre); o vídeo é de **chaminé industrial** (vapor branco): há diferença de domínio e o desempenho no vídeo pode ser baixo. Sem fumaça industrial no treino, a única avaliação nesse domínio é o vídeo próprio.
-- YOLO e SAM 2 ainda não executados; resultados de segmentação são do método clássico (linha de base).
+- O YOLO não detectou a pluma do vídeo em nenhuma das duas rodadas (§7); a causa (escala?) não foi testada; o SAM 2 ainda não foi executado com revisão manual; resultados de segmentação válidos até aqui são do método clássico (linha de base).
 - Um único vídeo, câmera e instante meteorológico; sem anotação manual não há acurácia real.
 - Atributos em pixels (sem calibração); posição, azimute e horário aproximados; incerteza da localização ainda a informar.
 - Fumaça fina/acinzentada subestimada; super-resolução avaliada só com a segmentação clássica.

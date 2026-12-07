@@ -4,7 +4,7 @@
  "ultralytics": "8.4.230",
  "numpy": "2.4.6",
  "pandas": "2.2.3",
- "opencv": "4.14.0",
+ "opencv": "5.1.0",
  "seed": 7,
  "gpu": "Tesla T4"
 }

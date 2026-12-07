@@ -68,23 +68,35 @@ md("""
 O YOLO (treinado em outras imagens, notebook 02) detecta a pluma no vídeo; a caixa de maior confiança vira *prompt*. Quadros **sem detecção são registrados** (não se interpola trajetória). Se o YOLO ainda não foi treinado, a opção `USAR_CAIXA_CLASSICA=True` usa o envelope da máscara clássica, **apenas para teste do fluxo**.
 """)
 code("""
-USAR_CAIXA_CLASSICA = False        # True = fallback de teste (envelope da máscara clássica); NÃO usar nos resultados finais
+USAR_CAIXA_CLASSICA = False        # True = força caixas do método clássico (envelope da máscara) no lugar do YOLO
 CONF_MIN = 0.25
-CAIXAS, SEM_DET = {}, []
+CAIXAS, SEM_DET, YOLO_DET = {}, [], {}
 f_det = "results/metrics/deteccoes_video_yolo.csv"
-if os.path.exists(f_det) and not USAR_CAIXA_CLASSICA:
-    D = pd.read_csv(f_det).set_index("frame"); FONTE_CAIXA = "YOLO"
-    for i in df.index[df.qc_ok]:
-        if D.conf.get(i, np.nan) >= CONF_MIN: CAIXAS[i] = np.array([D.x1[i], D.y1[i], D.x2[i], D.y2[i]])
-        else: SEM_DET.append(i)
-else:
-    FONTE_CAIXA = "CLASSICO (fallback de teste)"
-    def box_de(mask, folga=.04):
-        ys, xs = np.nonzero(mask); h, w = mask.shape; fx, fy = folga * (xs.max()-xs.min()), folga * (ys.max()-ys.min())
-        return np.array([max(xs.min()-fx, 0), max(ys.min()-fy, 0), min(xs.max()+fx, w-1), min(ys.max()+fy, h-1)])
+def box_de(mask, folga=.04):
+    ys, xs = np.nonzero(mask); h, w = mask.shape; fx, fy = folga * (xs.max()-xs.min()), folga * (ys.max()-ys.min())
+    return np.array([max(xs.min()-fx, 0), max(ys.min()-fy, 0), min(xs.max()+fx, w-1), min(ys.max()+fy, h-1)])
+FONTE_CAIXA = "YOLO"
+f_det2 = "results/metrics/deteccoes_video_yolo_multiescala.csv"        # opcional: notebook 03 (diagnóstico de escala, exploratório)
+if not USAR_CAIXA_CLASSICA:
+    for nome, fp in (("YOLO", f_det), ("YOLO (multiescala, exploratório)", f_det2)):
+        if not os.path.exists(fp): continue
+        D = pd.read_csv(fp).set_index("frame"); cx, sd, yd = {}, [], {}
+        for i in df.index[df.qc_ok]:
+            yd[i] = bool(D.conf.get(i, np.nan) >= CONF_MIN)
+            if yd[i]: cx[i] = np.array([D.x1[i], D.y1[i], D.x2[i], D.y2[i]])
+            else: sd.append(i)
+        if not YOLO_DET: YOLO_DET = yd
+        if cx: CAIXAS, SEM_DET, YOLO_DET, FONTE_CAIXA = cx, sd, yd, nome; break
+        print(f"AVISO: {nome} ({fp}) NÃO detectou a pluma em nenhum dos {len(sd)} quadros válidos (conf >= {CONF_MIN}).")
+    if not CAIXAS:
+        print("Isto é um resultado (P1): o detector não generalizou para a chaminé industrial do vídeo (ver README §7).")
+        print("Para o SAM 2 poder rodar, as caixas-prompt vêm do método clássico; registre isso no relatório.")
+        FONTE_CAIXA = "CLASSICO (YOLO sem detecções)"; SEM_DET = []
+else: FONTE_CAIXA = "CLASSICO (forçado)"
+if FONTE_CAIXA.startswith("CLASSICO"):
     for i in df.index[df.qc_ok]: CAIXAS[i] = box_de(cv2.imread(f"results/masks/mascara_frame_{i:03d}.png", 0) > 0)
 print("fonte das caixas:", FONTE_CAIXA, "|", len(CAIXAS), "quadros com caixa | sem detecção:", SEM_DET)
-pd.DataFrame(dict(frame=sorted(CAIXAS) + SEM_DET, tem_caixa=[1] * len(CAIXAS) + [0] * len(SEM_DET))).sort_values("frame").to_csv("results/metrics/cobertura_caixas.csv", index=False)
+pd.DataFrame(dict(frame=sorted(CAIXAS) + SEM_DET, tem_caixa=[1] * len(CAIXAS) + [0] * len(SEM_DET), fonte_caixa=FONTE_CAIXA)).assign(yolo_detectou=lambda d: d.frame.map(YOLO_DET).fillna(False)).sort_values("frame").to_csv("results/metrics/cobertura_caixas.csv", index=False)
 """)
 md("## 4. SAM 2 por quadro (prompt de caixa)\nA máscara automática é uma **proposta a revisar**, não uma referência perfeita. A concordância com o método clássico mede consistência, não acurácia.")
 code("""

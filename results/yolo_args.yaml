@@ -2,9 +2,9 @@ task: detect
 mode: train
 model: yolo11n.pt
 data: data/yolo/treino.yaml
-epochs: 40
+epochs: 50
 time: null
-patience: 12
+patience: 15
 batch: 16
 imgsz: 960
 save: true
@@ -98,7 +98,7 @@ hsv_s: 0.5
 hsv_v: 0.3
 degrees: 0.0
 translate: 0.1
-scale: 0.3
+scale: 0.6
 shear: 0.0
 perspective: 0.0
 flipud: 0.0

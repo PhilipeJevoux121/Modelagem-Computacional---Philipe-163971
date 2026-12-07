@@ -5,16 +5,16 @@
   "ultralytics": "8.4.230",
   "numpy": "2.4.6",
   "pandas": "2.2.3",
-  "opencv": "4.14.0",
+  "opencv": "5.1.0",
   "seed": 7,
   "gpu": "Tesla T4"
  },
  "config": {
   "modelo": "yolo11n.pt",
   "imgsz": 960,
-  "epochs": 40,
+  "epochs": 50,
   "batch": 16,
-  "patience": 12,
+  "patience": 15,
   "seed": 7,
   "n_pyro_pos": 1800,
   "n_pyro_neg": 250,
@@ -25,7 +25,7 @@
    "mixup": 0.0,
    "degrees": 0.0,
    "translate": 0.1,
-   "scale": 0.3,
+   "scale": 0.6,
    "hsv_h": 0.015,
    "hsv_s": 0.5,
    "hsv_v": 0.3
@@ -33,13 +33,15 @@
   "conf_infer": 0.25,
   "iou_nms": 0.7
  },
- "sha256_best": "81790a7726042f4f3df156d8deffaf0014eb5df866ed19c64d9a7f4b5e58f44e",
+ "sha256_best": "54ee140c1b72c4a7f36399643921bae508257ea7e32c0dfdf93c14ed973f35e0",
  "tamanho_mb": 5.52,
  "rotulos_video": "AUTOMATICA (aproximada)",
+ "usou_ijmond": true,
  "n_imagens": {
+  "test_ijmond": 137,
   "test_video": 44,
-  "train": 779,
-  "val": 246
+  "train": 1583,
+  "val": 205
  },
- "ts": "2026-12-07 17:36:47"
+ "ts": "2026-12-07 19:11:34"
 }

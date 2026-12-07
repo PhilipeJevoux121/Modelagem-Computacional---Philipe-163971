@@ -7,7 +7,7 @@ Legenda: ✅ feito e verificado localmente · 🟡 feito, mas depende de rodar n
 | 1 | Acompanhar posição e forma | ✅ | `deslocamentos_temporais.csv`, `figures/deslocamentos.png` |
 | 1 | Associar a coordenadas, horários e ERA5 | ✅ | `data/metadados.json`, `dados_era5.csv` |
 | 1 | Comparar evolução visual × vento | ✅ (qualitativo) | `resumo_era5.csv`, `sensibilidade_azimute.csv` |
-| 1 | Avaliar desempenho e limites em cenários diferentes | 🟡 | YOLO: validação externa (Pyro-SDIS) + vídeo; SR; QC |
+| 1 | Avaliar desempenho e limites em cenários diferentes | 🟡 | YOLO: validação Pyro + IJmond (câmeras inéditas) + vídeo; SR; QC |
 | 1 | Definir o que é "pluma" | ✅ | README §3; `GUIA_ANOTACAO.md` |
 | 2 | Perguntas de pesquisa verificáveis | ✅ | README §2 |
 | 2 | Avaliar em dados independentes, sem separar quadros parecidos | 🟡 | divisão por grupo + `checar_vazamento` no notebook 02 |
