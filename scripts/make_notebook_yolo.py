@@ -79,7 +79,8 @@ for ex, caixas in itens:
 M_pyro = pd.DataFrame(rows); print(M_pyro.groupby("split").agg(imagens=("arquivo", "size"), grupos=("grupo", "nunique"), negativos=("negativo", "sum")))
 """)
 md("""
-### 1.2 IJmond — fumaça **industrial** (download manual, CC BY 4.0)
+### 1.2 IJmond — fumaça **industrial** (OPCIONAL, desligado por padrão; download manual, CC BY 4.0)
+**Pode pular:** com `USAR_IJMOND = False` a célula abaixo não faz nada e o treino usa só o Pyro-SDIS.
 É o conjunto mais parecido com a sua usina (chaminés industriais). Passo a passo:
 1. Abra a página do dataset (DOI **10.21942/uva.31847188**, figshare) e baixe o(s) arquivo(s) `.zip` (as imagens originais com anotações COCO).
 2. Crie no seu Google Drive a pasta `MyDrive/pluma/ijmond/` e coloque os `.zip` lá (não precisa descompactar).
@@ -89,8 +90,10 @@ Se a estrutura for diferente do esperado, a célula imprime o que encontrou: cop
 code("""
 from pluma.dados_yolo import coco_para_yolo
 IJ_DRIVE = "/content/drive/MyDrive/pluma/ijmond"; IJ_LOCAL = "data/externo/ijmond"
+USAR_IJMOND = False          # <- mude para True só se colocar os .zip do IJmond em MyDrive/pluma/ijmond/
 M_ij = pd.DataFrame()
 try:
+    assert USAR_IJMOND, "IJmond desativado (USAR_IJMOND=False)"
     from google.colab import drive; drive.mount("/content/drive")
     zips = glob.glob(f"{IJ_DRIVE}/*.zip"); print("zips:", zips)
     for z in zips: shutil.unpack_archive(z, IJ_LOCAL)
@@ -110,7 +113,7 @@ try:
             os.makedirs(f"{OUT}/{kind}/{r.split}", exist_ok=True); shutil.copy(f"data/yolo_tmp_ij/{kind}/{orig_sp}/{r.arquivo}{ext}", f"{OUT}/{kind}/{r.split}/{r.arquivo}{ext}")
     M_ij = tmp; print(M_ij.groupby(["split", "grupo"]).agg(imagens=("arquivo", "size"), negativos=("negativo", "sum")))
 except Exception as e:
-    print("IJmond NÃO carregado (", type(e).__name__, e, ") -> o treino seguirá só com Pyro-SDIS e o teste externo industrial ficará vazio.")
+    print("IJmond NÃO usado (", e, ") -> treino/validação só com Pyro-SDIS; o único teste de fumaça industrial é o vídeo próprio.")
 """)
 md("""
 ### 1.3 Vídeo próprio — conjunto de TESTE
@@ -164,7 +167,7 @@ Três conjuntos independentes do treino: **validação externa** (outras câmera
 """)
 code("""
 best = YOLO(BEST); linhas = []
-for nome, pasta in (("validacao_externa", "val"), ("teste_ijmond_cameras_inedidas", "test_ijmond"), (f"video_proprio ({ROT_VIDEO})", "test_video")):
+for nome, pasta in (("validacao_externa", "val"), ("teste_ijmond_cameras_inéditas", "test_ijmond"), (f"video_proprio ({ROT_VIDEO})", "test_video")):
     if not os.path.isdir(f"{OUT}/images/{pasta}") or not os.listdir(f"{OUT}/images/{pasta}"): print("sem imagens em", pasta); continue
     escreve_yaml(f"data/yolo/{pasta}.yaml", OUT, "images/train", f"images/{pasta}")
     m = best.val(data=f"data/yolo/{pasta}.yaml", split="val", imgsz=CFG["imgsz"], plots=False, verbose=False)

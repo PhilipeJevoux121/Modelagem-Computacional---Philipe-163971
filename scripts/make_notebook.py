@@ -15,7 +15,7 @@ Baseado no notebook `image_predictor_SAM2_Pluma` (atividade anterior). Rode **pr
 md("## 0. Ambiente")
 code("""
 using_colab = True
-REPO_URL = "https://github.com/PhilipeJevoux121/COLOQUE-O-NOME-DO-REPOSITORIO.git"   # <- ajuste
+REPO_URL = "https://github.com/PhilipeJevoux121/Modelagem-Computacional---Philipe-163971.git"
 import os, sys
 if using_colab:
     import torch, torchvision
@@ -103,25 +103,31 @@ print(S[["score_sam2", "iou_sam2_vs_classico", "frac_area", "dx_fonte_px", "incl
 """)
 md("""
 ## 5. Revisão visual das máscaras (obrigatória)
-Gere a folha de revisão, **olhe cada máscara** e preencha `results/metrics/revisao_visual.csv` (colunas `decisao` = `aprovada` / `parcial` / `rejeitada`, e `observacao`). Atributos e Δc usam só máscaras **aprovadas** (e, opcionalmente, parciais). Critérios sugeridos: aprovada = contorno acompanha o núcleo visível da pluma; parcial = falta fumaça fina ou inclui céu/neblina; rejeitada = vaza para fundo/árvores ou perde a pluma.
+A célula abaixo gera a folha de revisão. **Olhe cada máscara**; na célula seguinte liste os números dos quadros **rejeitados** e **parciais** (os demais ficam *aprovados*) e mude `REVISADO = True`. O notebook grava `results/metrics/revisao_visual.csv` com a sua decisão. Atributos e Δc usam só máscaras **aprovadas**. Critérios sugeridos: aprovada = contorno acompanha o núcleo visível da pluma; parcial = falta fumaça fina ou inclui céu/neblina; rejeitada = vaza para fundo/árvores ou perde a pluma.
 """)
 code("""
-cols = 6; ks = sorted(sam_masks); rows_ = (len(ks) + cols - 1) // cols
-fig, axs = plt.subplots(rows_, cols, figsize=(3.2 * cols, 2.0 * rows_))
+cols = 4; ks = sorted(sam_masks); rows_ = (len(ks) + cols - 1) // cols
+fig, axs = plt.subplots(rows_, cols, figsize=(4.4 * cols, 2.7 * rows_))
 for a in axs.ravel(): a.axis("off")
 for a, i in zip(axs.ravel(), ks):
     im = cv2.cvtColor(cv2.imread(f"data/frames/frame_{i:03d}.jpg"), cv2.COLOR_BGR2RGB); o = im.copy(); m = sam_masks[i]
     o[m] = (0.5 * o[m] + 0.5 * np.array([30, 144, 255])).astype(np.uint8); cnt, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); cv2.drawContours(o, cnt, -1, (255, 255, 255), 4)
-    a.imshow(cv2.resize(o, None, fx=.25, fy=.25)); a.set_title(f"quadro {i}", fontsize=8)
+    a.imshow(cv2.resize(o, None, fx=.3, fy=.3)); a.set_title(f"quadro {i}", fontsize=10)
 plt.tight_layout(); plt.savefig("results/figures/revisao_mascaras_sam2.png", dpi=130); plt.show()
-f_rev = "results/metrics/revisao_visual.csv"
-if not os.path.exists(f_rev): pd.DataFrame(dict(frame=ks, decisao="", observacao="", revisor="PhilipeJevoux")).to_csv(f_rev, index=False); print("criado", f_rev, "-> preencha e rode a célula seguinte")
+print("Olhe a figura acima quadro a quadro e preencha a célula seguinte (números dos quadros).")
 """)
 code("""
-REV = pd.read_csv(f_rev).set_index("frame"); REV["decisao"] = REV.decisao.fillna("").str.strip().str.lower()
-print(REV.decisao.value_counts().to_dict())
-APROV = [i for i in ks if REV.decisao.get(i, "") in ("aprovada",)]
-if not APROV: print("ATENÇÃO: nenhuma máscara aprovada ainda; usando TODAS (provisório).", ); APROV = ks
+# ---- REVISÃO MANUAL: preencha DEPOIS de olhar a figura da célula anterior ----
+REVISADO = False            # mude para True somente depois de revisar TODAS as máscaras
+REJEITADAS = []             # ex.: [12, 15]  -> máscara errada (vazou para árvore/céu, ou não pegou a pluma)
+PARCIAIS = []               # ex.: [18]      -> pega o núcleo, mas falta fumaça fina ou inclui céu/neblina
+OBS = {}                    # opcional, ex.: {12: "pegou a árvore"}
+f_rev = "results/metrics/revisao_visual.csv"
+dec = {i: ("rejeitada" if i in REJEITADAS else "parcial" if i in PARCIAIS else "aprovada" if REVISADO else "") for i in ks}
+pd.DataFrame(dict(frame=ks, decisao=[dec[i] for i in ks], observacao=[OBS.get(i, "") for i in ks], revisor="PhilipeJevoux", revisado=REVISADO)).to_csv(f_rev, index=False)
+print(pd.Series(dec).value_counts().to_dict())
+APROV = [i for i in ks if dec[i] == "aprovada"]
+if not REVISADO: print("ATENÇÃO: REVISADO=False -> usando TODAS as máscaras (PROVISÓRIO, não use nos resultados finais)."); APROV = ks
 print(len(APROV), "máscaras usadas nos atributos")
 """)
 md("## 6. Atributos e deslocamento aparente Δc\nΔc_t = c_{t+1} − c_t (pixels, câmera estabilizada). **Não** é velocidade do vento nem trajetória prevista. Pares sem máscara aprovada ficam como lacuna.")
@@ -147,7 +153,20 @@ print(pd.read_csv("results/metrics/sensibilidade_azimute.csv"))
 md("## 8. Registro")
 code("""
 json.dump(dict(versoes=vers, device=str(device), data_video=META["data_local"], n_quadros=int(len(df)), n_validos=int(df.qc_ok.sum()), fonte_caixas=FONTE_CAIXA, n_mascaras_aprovadas=int(len(APROV)),
-               ts=time.strftime("%Y-%m-%d %H:%M:%S")), open("results/log_execucao.json", "w"), indent=1)
+               revisado=bool(REVISADO), ts=time.strftime("%Y-%m-%d %H:%M:%S")), open("results/log_execucao.json", "w"), indent=1)
+""")
+md("## 9. Baixar os resultados (e subir ao GitHub)")
+code("""
+import shutil, glob
+from google.colab import files
+os.makedirs("saida_sam2/results/metrics", exist_ok=True); os.makedirs("saida_sam2/results/figures", exist_ok=True)
+for pat, dst in (("results/metrics/sam2_*.csv", "metrics"), ("results/metrics/caracterizacao_pluma_sam2.csv", "metrics"), ("results/metrics/deslocamentos_sam2.csv", "metrics"), ("results/metrics/cobertura_caixas.csv", "metrics"),
+                 ("results/metrics/revisao_visual.csv", "metrics"), ("results/figures/revisao_mascaras_sam2.png", "figures")):
+    for f in glob.glob(pat): shutil.copy(f, f"saida_sam2/results/{dst}/")
+shutil.copytree("results/masks_sam2", "saida_sam2/results/masks_sam2", dirs_exist_ok=True)
+for f in ("results/log_execucao.json",) + tuple(glob.glob("results/versoes*.json")):
+    if os.path.exists(f): shutil.copy(f, "saida_sam2/results/")
+shutil.make_archive("/content/saida_sam2", "zip", "saida_sam2"); files.download("/content/saida_sam2.zip")
 """)
 cells = []
 for t, s in C:

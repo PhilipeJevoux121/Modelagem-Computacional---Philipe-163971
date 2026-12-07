@@ -14,3 +14,5 @@
 | 11 | ERA5 interpolado (bilinear + linear no tempo) no ponto da câmera; comparação **qualitativa** (um único instante) | ERA5 é horário e grade de ~25 km; o vídeo dura 23 s. |
 | 12 | Posição, azimute e horário aproximados informados pelo autor do vídeo; sensibilidade ao azimute (76°–116°) | Incerteza de geolocalização exigida pelo enunciado. |
 | 13 | Super-resolução ×3 (EDSR via OpenCV, local) avaliada nos mesmos quadros com e sem SR | Seção 5; Real-ESRGAN pode ser adicionado no Colab. |
+- 02_treino_yolo_colab: IJmond desativado por padrão (USAR_IJMOND=False); só Pyro-SDIS. Nova limitação registrada: diferença de domínio (floresta × chaminé).
+- 01_sam2_atributos_era5_colab: REPO_URL corrigido; revisão das máscaras por listas (REJEITADAS/PARCIAIS/REVISADO) em vez de editar CSV; célula final baixa saida_sam2.zip.

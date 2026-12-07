@@ -1,0 +1,45 @@
+{
+ "versoes": {
+  "python": "3.13.16",
+  "torch": "2.14.1+cu130",
+  "ultralytics": "8.4.230",
+  "numpy": "2.4.6",
+  "pandas": "2.2.3",
+  "opencv": "4.14.0",
+  "seed": 7,
+  "gpu": "Tesla T4"
+ },
+ "config": {
+  "modelo": "yolo11n.pt",
+  "imgsz": 960,
+  "epochs": 40,
+  "batch": 16,
+  "patience": 12,
+  "seed": 7,
+  "n_pyro_pos": 1800,
+  "n_pyro_neg": 250,
+  "aumento": {
+   "mosaic": 0.5,
+   "fliplr": 0.5,
+   "flipud": 0.0,
+   "mixup": 0.0,
+   "degrees": 0.0,
+   "translate": 0.1,
+   "scale": 0.3,
+   "hsv_h": 0.015,
+   "hsv_s": 0.5,
+   "hsv_v": 0.3
+  },
+  "conf_infer": 0.25,
+  "iou_nms": 0.7
+ },
+ "sha256_best": "81790a7726042f4f3df156d8deffaf0014eb5df866ed19c64d9a7f4b5e58f44e",
+ "tamanho_mb": 5.52,
+ "rotulos_video": "AUTOMATICA (aproximada)",
+ "n_imagens": {
+  "test_video": 44,
+  "train": 779,
+  "val": 246
+ },
+ "ts": "2026-12-07 17:36:47"
+}
