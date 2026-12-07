@@ -1,0 +1,24 @@
+,valor
+instante_utc,2026-11-06 17:00 (14:00 local)
+u,1.178
+v,-0.406
+vel_ms,1.246
+vel_kmh,4.485
+dir_para,109.041
+dir_de,289.041
+t2m_C,33.526
+cam_az,96.0
+cruzado_ms,0.281
+ao_longo_ms,1.214
+dx_fonte_norm_mediano,0.183
+dx_fonte_norm_iqr,"[0.17429132128845992, 0.22631356022166976]"
+dir_imagem_mediana_deg,17.129
+incl_eixo_mediana_deg,4.683
+n_quadros_validos,44
+sinal_concorda,True
+des_pares,42
+des_associados,32
+des_iou_mediano,0.621
+des_desloc_mediano_px,29.147
+des_vel_aparente_mediana_px_s,58.295
+des_vel_aparente_p90_px_s,292.778

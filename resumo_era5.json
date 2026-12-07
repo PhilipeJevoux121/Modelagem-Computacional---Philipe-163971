@@ -1,0 +1,28 @@
+{
+ "instante_utc": "2026-11-06 17:00 (14:00 local)",
+ "u": 1.1776119698443117,
+ "v": -0.4064357010931054,
+ "vel_ms": 1.2457768382192873,
+ "vel_kmh": 4.484796617589434,
+ "dir_para": 109.04137209140887,
+ "dir_de": 289.0413720914089,
+ "t2m_C": 33.525800779537015,
+ "cam_az": 96.0,
+ "cruzado_ms": 0.28111523426302787,
+ "ao_longo_ms": 1.2136449875103044,
+ "dx_fonte_norm_mediano": 0.1832821330540696,
+ "dx_fonte_norm_iqr": [
+  0.17429132128845992,
+  0.22631356022166976
+ ],
+ "dir_imagem_mediana_deg": 17.128863565380232,
+ "incl_eixo_mediana_deg": 4.683287706392482,
+ "n_quadros_validos": 44,
+ "sinal_concorda": true,
+ "des_pares": 42,
+ "des_associados": 32,
+ "des_iou_mediano": 0.620533224571483,
+ "des_desloc_mediano_px": 29.14727557083831,
+ "des_vel_aparente_mediana_px_s": 58.29455114167662,
+ "des_vel_aparente_p90_px_s": 292.7775836444379
+}
