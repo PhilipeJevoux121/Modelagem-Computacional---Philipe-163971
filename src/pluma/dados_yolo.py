@@ -45,12 +45,20 @@ def coco_para_yolo(raiz, saida, split_por_arquivo, prefixo="ijmond"):
             if not fn.lower().endswith("coco.json"):
                 continue
             js = json.load(open(os.path.join(dp, fn)))
+            # índice nome->caminho das imagens sob `dp` (o JSON do IJmond/Roboflow guarda só o nome; as imagens ficam em dp/images/).
+            # Ignora cropped/ e masks/ (recortes e máscaras têm nomes parecidos).
+            idx = {}
+            for d2, subs, fs2 in os.walk(dp):
+                subs[:] = [d for d in subs if d.lower() not in ("cropped", "masks")]
+                for f2 in fs2:
+                    if f2.lower().endswith((".jpg", ".jpeg", ".png")):
+                        idx.setdefault(f2, os.path.join(d2, f2))
             imgs = {im["id"]: im for im in js.get("images", [])}
             por_img = {}
             for a in js.get("annotations", []):
                 por_img.setdefault(a["image_id"], []).append(a)
             for iid, im in imgs.items():
-                src = os.path.join(dp, im["file_name"])
+                src = idx.get(os.path.basename(im["file_name"]), os.path.join(dp, im["file_name"]))
                 if not os.path.exists(src):
                     continue
                 W, H = im.get("width"), im.get("height")

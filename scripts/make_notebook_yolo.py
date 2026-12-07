@@ -12,7 +12,7 @@ Por isso: **treino e validação = imagens de outras fontes** (Pyro-SDIS e IJmon
 | Conjunto | Fonte | Divisão |
 |---|---|---|
 | train / val | Pyro-SDIS v2.0 (fumaça florestal, Apache-2.0) + IJmond (fumaça industrial, CC BY 4.0) | por câmera/parceiro (sem vazamento) |
-| test_ijmond | câmeras do IJmond **não vistas** no treino | por câmera |
+| test_ijmond | câmeras do IJmond **não vistas** no treino (`hoogovens_6_7`, `kooks_1`) | por câmera |
 | test_video | seu vídeo (quadros válidos) | vídeo inteiro só no teste |
 
 > Executar com **GPU T4**. Ao final, baixe `models/best.pt` e `results/` e suba ao GitHub, para o notebook principal usar o detector.
@@ -41,9 +41,9 @@ print(VERS); json.dump(VERS, open("results/versoes_yolo.json", "w"), indent=1)
 assert torch.cuda.is_available(), "Ative a GPU: Ambiente de execução > Alterar tipo > T4"
 
 # ---- parâmetros do experimento (registrados em results/config_yolo.json) ----
-CFG = dict(modelo="yolo11n.pt", imgsz=960, epochs=40, batch=16, patience=12, seed=SEED,
+CFG = dict(modelo="yolo11n.pt", imgsz=960, epochs=50, batch=16, patience=15, seed=SEED,
            n_pyro_pos=1800, n_pyro_neg=250,                    # amostra do Pyro-SDIS (positivos / negativos)
-           aumento=dict(mosaic=0.5, fliplr=0.5, flipud=0.0, mixup=0.0, degrees=0.0, translate=0.1, scale=0.3, hsv_h=0.015, hsv_s=0.5, hsv_v=0.3),
+           aumento=dict(mosaic=0.5, fliplr=0.5, flipud=0.0, mixup=0.0, degrees=0.0, translate=0.1, scale=0.6, hsv_h=0.015, hsv_s=0.5, hsv_v=0.3),
            conf_infer=0.25, iou_nms=0.7)
 json.dump(CFG, open("results/config_yolo.json", "w"), indent=1); print(CFG)
 """)
@@ -79,41 +79,53 @@ for ex, caixas in itens:
 M_pyro = pd.DataFrame(rows); print(M_pyro.groupby("split").agg(imagens=("arquivo", "size"), grupos=("grupo", "nunique"), negativos=("negativo", "sum")))
 """)
 md("""
-### 1.2 IJmond — fumaça **industrial** (OPCIONAL, desligado por padrão; download manual, CC BY 4.0)
-**Pode pular:** com `USAR_IJMOND = False` a célula abaixo não faz nada e o treino usa só o Pyro-SDIS.
-É o conjunto mais parecido com a sua usina (chaminés industriais). Passo a passo:
-1. Abra a página do dataset (DOI **10.21942/uva.31847188**, figshare) e baixe o(s) arquivo(s) `.zip` (as imagens originais com anotações COCO).
-2. Crie no seu Google Drive a pasta `MyDrive/pluma/ijmond/` e coloque os `.zip` lá (não precisa descompactar).
-3. Rode a célula abaixo: ela monta o Drive, descompacta e converte os polígonos COCO em caixas YOLO. **Câmeras `hoogovens` e `kooks_1` → teste; `kooks_2` → treino/validação** (divisão por câmera, como no artigo).
-Se a estrutura for diferente do esperado, a célula imprime o que encontrou: copie e me envie.
+### 1.2 IJmond — fumaça **industrial** (download manual, CC BY 4.0)
+É o conjunto mais parecido com a sua usina (chaminés/vapor industrial; 900 imagens 1920×1080 de 3 câmeras fixas). **Divisão (sem vazamento):** `hoogovens_6_7` e `kooks_1` → **teste** (câmeras que o treino nunca vê); `kooks_2` → treino/validação, dividido **por clipe** (as primeiras ~80% das imagens, em ordem de data, vão para treino e o restante para validação; um mesmo clipe nunca cai nos dois). As duas classes originais (`high-opacity-smoke`, `low-opacity-smoke`) viram uma só (`pluma`); imagens sem anotação viram negativos.
+**Onde colocar:** no Google Drive, em `MyDrive/pluma/ijmond/`, ou o `.zip` baixado do figshare **ou** a pasta já descompactada (a que contém `test/_annotations.coco.json` e `test/images/`). A célula acha sozinha. Se a estrutura for outra, ela imprime o que encontrou: copie e me envie.
 """)
 code("""
 from pluma.dados_yolo import coco_para_yolo
+import zipfile
 IJ_DRIVE = "/content/drive/MyDrive/pluma/ijmond"; IJ_LOCAL = "data/externo/ijmond"
-USAR_IJMOND = False          # <- mude para True só se colocar os .zip do IJmond em MyDrive/pluma/ijmond/
+USAR_IJMOND = True           # False = só Pyro-SDIS
 M_ij = pd.DataFrame()
 try:
     assert USAR_IJMOND, "IJmond desativado (USAR_IJMOND=False)"
-    from google.colab import drive; drive.mount("/content/drive")
-    zips = glob.glob(f"{IJ_DRIVE}/*.zip"); print("zips:", zips)
-    for z in zips: shutil.unpack_archive(z, IJ_LOCAL)
-    cocos = [os.path.join(dp, f) for dp, _, fs in os.walk(IJ_LOCAL) for f in fs if f.lower().endswith("coco.json")]
-    print(len(cocos), "arquivos COCO:", cocos[:6])
+    try:
+        from google.colab import drive; drive.mount("/content/drive")
+    except ImportError: pass
+    ach = lambda raiz: [os.path.join(dp, f) for dp, _, fs in os.walk(raiz) for f in fs if f.lower().endswith("coco.json")]
+    cocos = ach(IJ_DRIVE); IJ_SRC = IJ_DRIVE                              # (a) pasta já descompactada no Drive
+    if not cocos:                                                          # (b) .zip(s): extrai só o JSON e as imagens (sem cropped/ e masks/)
+        zips = glob.glob(f"{IJ_DRIVE}/**/*.zip", recursive=True); print("zips:", zips)
+        for z in zips:
+            with zipfile.ZipFile(z) as zf:
+                for n in zf.namelist():
+                    nl = n.lower()
+                    if "cropped/" in nl or "/masks/" in nl or nl.startswith("masks/") or nl.endswith("/"): continue
+                    if nl.endswith("coco.json") or nl.endswith((".jpg", ".jpeg", ".png")): zf.extract(n, IJ_LOCAL)
+        cocos = ach(IJ_LOCAL); IJ_SRC = IJ_LOCAL
+    print(len(cocos), "arquivo(s) COCO:", cocos[:4])
+    assert cocos, f"nenhum *coco.json encontrado em {IJ_DRIVE}. Conteúdo: {os.listdir(IJ_DRIVE) if os.path.isdir(IJ_DRIVE) else 'pasta inexistente'}"
     def split_ij(fn):
-        f = fn.lower()
-        if "hoogovens" in f or "kooks_1" in f: return "test_ijmond", ("hoogovens" if "hoogovens" in f else "kooks_1")
+        f = os.path.basename(fn).lower()
+        if f.startswith("hoogovens"): return "test_ijmond", "hoogovens_6_7"
+        if f.startswith("kooks_1"): return "test_ijmond", "kooks_1"
         return "kooks2", "kooks_2"
-    tmp = coco_para_yolo(IJ_LOCAL, "data/yolo_tmp_ij", split_ij)
-    # kooks_2: primeiros 80% (ordem de nome ~ tempo) -> treino; últimos 20% -> validação; mantém o grupo inteiro de cada câmera no mesmo conjunto de teste
-    k2 = tmp[tmp.split == "kooks2"].sort_values("arquivo"); corte = int(len(k2) * 0.8)
-    tmp.loc[k2.index[:corte], "split"] = "train"; tmp.loc[k2.index[corte:], "split"] = "val"
+    tmp = coco_para_yolo(IJ_SRC, "data/yolo_tmp_ij", split_ij)
+    assert len(tmp), "0 imagens convertidas: nomes do JSON não batem com os arquivos de imagem"
+    tmp["orig"] = tmp.split; tmp["clipe"] = tmp.arquivo.str.split("_frame_").str[0]
+    k2 = tmp[tmp.split == "kooks2"]; n2 = len(k2); acum = 0; clipes_tr = set()
+    for c in sorted(k2.clipe.unique()):                                    # ordem de nome = ordem de data; 80% das imagens (por clipe) -> treino
+        if acum < 0.8 * n2: clipes_tr.add(c); acum += int((k2.clipe == c).sum())
+    tmp.loc[k2.index, "split"] = ["train" if c in clipes_tr else "val" for c in k2.clipe]
+    tmp.loc[k2.index, "grupo"] = k2.clipe                                  # grupo = clipe: nenhum clipe aparece em treino E validação
     for r in tmp.itertuples():
         for kind, ext in (("images", ".jpg"), ("labels", ".txt")):
-            orig_sp = "kooks2" if r.split in ("train", "val") and os.path.exists(f"data/yolo_tmp_ij/{kind}/kooks2/{r.arquivo}{ext}") else r.split
-            os.makedirs(f"{OUT}/{kind}/{r.split}", exist_ok=True); shutil.copy(f"data/yolo_tmp_ij/{kind}/{orig_sp}/{r.arquivo}{ext}", f"{OUT}/{kind}/{r.split}/{r.arquivo}{ext}")
-    M_ij = tmp; print(M_ij.groupby(["split", "grupo"]).agg(imagens=("arquivo", "size"), negativos=("negativo", "sum")))
+            os.makedirs(f"{OUT}/{kind}/{r.split}", exist_ok=True); shutil.copy(f"data/yolo_tmp_ij/{kind}/{r.orig}/{r.arquivo}{ext}", f"{OUT}/{kind}/{r.split}/{r.arquivo}{ext}")
+    M_ij = tmp.drop(columns=["orig", "clipe"]); print(M_ij.groupby("split").agg(imagens=("arquivo", "size"), grupos=("grupo", "nunique"), caixas=("n_caixas", "sum"), negativos=("negativo", "sum")))
 except Exception as e:
-    print("IJmond NÃO usado (", e, ") -> treino/validação só com Pyro-SDIS; o único teste de fumaça industrial é o vídeo próprio.")
+    print("IJmond NÃO usado (", type(e).__name__, e, ") -> treino/validação só com Pyro-SDIS; o único teste de fumaça industrial é o vídeo próprio.")
 """)
 md("""
 ### 1.3 Vídeo próprio — conjunto de TESTE
@@ -162,18 +174,26 @@ print("épocas efetivas:", len(r), "| melhor mAP50 val:", round(r["metrics/mAP50
 """)
 md("""
 ## 3. Avaliação
-Três conjuntos independentes do treino: **validação externa** (outras câmeras), **teste IJmond** (câmeras nunca vistas) e **o seu vídeo**. As métricas de precisão/recall do Ultralytics são calculadas no limiar de confiança que maximiza o F1.
+Conjuntos independentes do treino: **validação Pyro** (câmeras nunca vistas), **validação IJmond** (clipes posteriores da kooks_2: mesma câmera, outra data), **teste IJmond** (câmeras nunca vistas) e **o seu vídeo**. As métricas de precisão/recall do Ultralytics são calculadas no limiar de confiança que maximiza o F1.
 ⚠ No vídeo, com rótulos automáticos, as métricas medem concordância com a máscara clássica, não acurácia real.
 """)
 code("""
 best = YOLO(BEST); linhas = []
-for nome, pasta in (("validacao_externa", "val"), ("teste_ijmond_cameras_inéditas", "test_ijmond"), (f"video_proprio ({ROT_VIDEO})", "test_video")):
-    if not os.path.isdir(f"{OUT}/images/{pasta}") or not os.listdir(f"{OUT}/images/{pasta}"): print("sem imagens em", pasta); continue
-    escreve_yaml(f"data/yolo/{pasta}.yaml", OUT, "images/train", f"images/{pasta}")
-    m = best.val(data=f"data/yolo/{pasta}.yaml", split="val", imgsz=CFG["imgsz"], plots=False, verbose=False)
-    linhas.append(dict(conjunto=nome, n_imagens=len(os.listdir(f"{OUT}/images/{pasta}")), precisao=m.box.mp, recall=m.box.mr, mAP50=m.box.map50, mAP50_95=m.box.map))
+def lista_val(nome_arq, imgs):
+    p = os.path.abspath(f"data/yolo/{nome_arq}.txt"); open(p, "w").write("\\n".join(imgs)); return p
+def avalia(nome, imgs, yaml_nome):
+    if not imgs: print("sem imagens em", nome); return
+    escreve_yaml(f"data/yolo/{yaml_nome}.yaml", OUT, "images/train", lista_val(yaml_nome, imgs))
+    m = best.val(data=f"data/yolo/{yaml_nome}.yaml", split="val", imgsz=CFG["imgsz"], plots=False, verbose=False)
+    linhas.append(dict(conjunto=nome, n_imagens=len(imgs), precisao=m.box.mp, recall=m.box.mr, mAP50=m.box.map50, mAP50_95=m.box.map))
+img = lambda sp, fonte=None: [os.path.abspath(f"{OUT}/images/{r.split}/{r.arquivo}.jpg") for r in MAN.itertuples() if r.split == sp and (fonte is None or r.fonte == fonte)]
+avalia("validacao_pyro (câmeras inéditas)", img("val", "pyro"), "val_pyro")
+avalia("validacao_ijmond (kooks_2, clipes posteriores)", img("val", "ijmond"), "val_ijmond")
+avalia("teste_ijmond (câmeras inéditas: kooks_1 + hoogovens)", img("test_ijmond"), "test_ijmond")
+avalia(f"video_proprio ({ROT_VIDEO})", img("test_video"), "test_video")
 MET = pd.DataFrame(linhas).round(3); MET.to_csv("results/metrics/yolo_metricas.csv", index=False); MET
 """)
+
 code("""
 # confusão com estruturas parecidas: taxa de falso alarme nos NEGATIVOS (Pyro: nuvens/neblina etc.)
 neg = [f"{OUT}/images/val/{a}.jpg" for a in MAN[(MAN.split == "val") & (MAN.negativo == 1)].arquivo]
@@ -216,7 +236,7 @@ md("## 6. Salvar pesos e registro (baixe e suba ao GitHub)")
 code("""
 shutil.copy(BEST, "models/best.pt")
 info = dict(versoes=VERS, config=CFG, sha256_best=hashlib.sha256(open("models/best.pt", "rb").read()).hexdigest(), tamanho_mb=round(os.path.getsize("models/best.pt") / 1e6, 2),
-            rotulos_video=ROT_VIDEO, n_imagens=MAN.groupby("split").size().to_dict(), ts=time.strftime("%Y-%m-%d %H:%M:%S"))
+            rotulos_video=ROT_VIDEO, usou_ijmond=bool(len(M_ij)), n_imagens=MAN.groupby("split").size().to_dict(), ts=time.strftime("%Y-%m-%d %H:%M:%S"))
 json.dump(info, open("models/pesos_info.json", "w"), indent=1); print(info)
 shutil.copy(f"{PROJ}/yolo_pluma/args.yaml", "results/yolo_args.yaml"); shutil.copy(f"{PROJ}/yolo_pluma/results.csv", "results/metrics/yolo_treino_results.csv")
 from google.colab import files

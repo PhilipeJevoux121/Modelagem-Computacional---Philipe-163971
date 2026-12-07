@@ -1,0 +1,3 @@
+Rodada 1 do YOLO: treino SOMENTE com Pyro-SDIS (fumaça florestal), 40 épocas, 779 imagens de treino.
+Resultado no vídeo da usina: 0 detecções em 44 quadros. Guardada para comparar com a rodada 2 (Pyro-SDIS + IJmond).
+A rodada 2 sobrescreve models/best.pt e results/metrics/yolo_*.csv; esta pasta preserva a rodada 1.

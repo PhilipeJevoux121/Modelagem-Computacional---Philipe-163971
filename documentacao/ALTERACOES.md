@@ -16,3 +16,4 @@
 | 13 | Super-resolução ×3 (EDSR via OpenCV, local) avaliada nos mesmos quadros com e sem SR | Seção 5; Real-ESRGAN pode ser adicionado no Colab. |
 - 02_treino_yolo_colab: IJmond desativado por padrão (USAR_IJMOND=False); só Pyro-SDIS. Nova limitação registrada: diferença de domínio (floresta × chaminé).
 - 01_sam2_atributos_era5_colab: REPO_URL corrigido; revisão das máscaras por listas (REJEITADAS/PARCIAIS/REVISADO) em vez de editar CSV; célula final baixa saida_sam2.zip.
+- Rodada 2 do YOLO: IJmond ligado (USAR_IJMOND=True), kooks_2 dividida por clipe (80/20), teste em kooks_1 + hoogovens; avaliação separada por fonte; scale=0.6, 50 épocas. coco_para_yolo agora acha as imagens em test/images/ (ignora cropped/ e masks/). Rodada 1 (só Pyro) preservada em results/run1_pyro_only/.
