@@ -1,0 +1,26 @@
+{
+ "video": "usina_sao_martinho_20261106.mp4",
+ "local": "Usina São Martinho, Pradópolis-SP",
+ "data_local": "2026-11-06",
+ "hora_local": "14:00 (UTC-3)",
+ "inicio_epoch_utc": 1793984400,
+ "intervalo_s": 0.5,
+ "dispositivo": "Samsung Galaxy S22",
+ "cam_lat": -21.317207012288016,
+ "cam_lon": -48.129725017000894,
+ "cam_az": 96.0,
+ "incerteza_az_graus": "aprox. (informada por terceiro; sem bússola calibrada)",
+ "fontes_ref_xy": [
+  [
+   586,
+   706
+  ],
+  [
+   926,
+   786
+  ]
+ ],
+ "horizonte_ref_y": 842,
+ "autor_video": "tio do autor (Ribeirão Preto), com autorização",
+ "obs": "Posição da câmera 'aproximada' segundo o autor; azimute aproximado; instante exato do 1º quadro assumido = 14:00 local"
+}
