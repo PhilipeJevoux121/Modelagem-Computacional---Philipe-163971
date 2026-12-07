@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+data/yolo/
+.ipynb_checkpoints/

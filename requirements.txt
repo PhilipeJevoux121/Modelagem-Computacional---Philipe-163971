@@ -1,0 +1,12 @@
+# Versões usadas na análise local (método clássico, sem GPU). No Colab, ultralytics/torch/sam2 vêm da célula de instalação.
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+opencv-python==5.0.0
+matplotlib
+scikit-image
+xarray
+netCDF4
+pyyaml
+ultralytics   # Colab (YOLO)
+# SAM 2: pip install 'git+https://github.com/facebookresearch/sam2.git'  (Colab, GPU)
