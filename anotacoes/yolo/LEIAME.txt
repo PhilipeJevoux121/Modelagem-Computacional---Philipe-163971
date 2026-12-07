@@ -1,0 +1,1 @@
+Coloque aqui as anotações MANUAIS (um .txt por quadro, formato YOLO: 0 xc yc w h, normalizado). Nome igual ao do quadro: frame_010.txt. Veja documentacao/GUIA_ANOTACAO.md.

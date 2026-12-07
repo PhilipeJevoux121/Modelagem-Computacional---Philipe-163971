@@ -7,8 +7,8 @@ md("""
 **Philipe Costa Jevoux — RA 163971 — Modelagem Computacional**
 
 Vídeo **real**: gravado em 06/11/2026, ~14:00 (UTC-3), Samsung Galaxy S22, câmera em (-21,3172; -48,1297), azimute ≈ 96° (Leste).
-Este notebook (Colab, GPU) executa: **SAM 2** com *prompts* de caixa/ponto → atributos → comparação com o método clássico → **YOLO** (opcional) → **ERA5**.
-Baseado no notebook `image_predictor_SAM2_Pluma` (atividade anterior).
+Fluxo (como pede o enunciado): **YOLO** (treinado em dados externos no notebook `02_treino_yolo_colab`) → **caixas** → **SAM 2** (prompt de caixa) → **revisão visual das máscaras** → atributos → deslocamento aparente Δc → **ERA5**.
+Baseado no notebook `image_predictor_SAM2_Pluma` (atividade anterior). Rode **primeiro** o `02_treino_yolo_colab` e suba `models/best.pt` e `results/metrics/deteccoes_video_yolo.csv` ao GitHub.
 
 > As células de SAM 2 e YOLO **não foram executadas pelo assistente que montou o notebook** (ambiente sem GPU); rode-as e confira os resultados antes de citá-los.
 """)
@@ -64,72 +64,89 @@ def show_mask(mask, ax, color=(30/255, 144/255, 255/255, 0.6)):
 def show_box(box, ax): ax.add_patch(plt.Rectangle((box[0], box[1]), box[2]-box[0], box[3]-box[1], edgecolor="lime", facecolor=(0, 0, 0, 0), lw=2))
 """)
 md("""
-### 2.1 Prompts por quadro
-Caixa = envelope da máscara clássica (com folga de 4%) + 1 ponto positivo no centroide. **Atenção:** esses prompts vêm do método clássico; a concordância SAM 2 × clássico mede *consistência*, não acurácia. Para acurácia, desenhe a máscara à mão em ~5 quadros (CVAT/Roboflow) e use como referência.
+## 3. Caixas do YOLO como *prompts* do SAM 2
+O YOLO (treinado em outras imagens, notebook 02) detecta a pluma no vídeo; a caixa de maior confiança vira *prompt*. Quadros **sem detecção são registrados** (não se interpola trajetória). Se o YOLO ainda não foi treinado, a opção `USAR_CAIXA_CLASSICA=True` usa o envelope da máscara clássica, **apenas para teste do fluxo**.
 """)
+code("""
+USAR_CAIXA_CLASSICA = False        # True = fallback de teste (envelope da máscara clássica); NÃO usar nos resultados finais
+CONF_MIN = 0.25
+CAIXAS, SEM_DET = {}, []
+f_det = "results/metrics/deteccoes_video_yolo.csv"
+if os.path.exists(f_det) and not USAR_CAIXA_CLASSICA:
+    D = pd.read_csv(f_det).set_index("frame"); FONTE_CAIXA = "YOLO"
+    for i in df.index[df.qc_ok]:
+        if D.conf.get(i, np.nan) >= CONF_MIN: CAIXAS[i] = np.array([D.x1[i], D.y1[i], D.x2[i], D.y2[i]])
+        else: SEM_DET.append(i)
+else:
+    FONTE_CAIXA = "CLASSICO (fallback de teste)"
+    def box_de(mask, folga=.04):
+        ys, xs = np.nonzero(mask); h, w = mask.shape; fx, fy = folga * (xs.max()-xs.min()), folga * (ys.max()-ys.min())
+        return np.array([max(xs.min()-fx, 0), max(ys.min()-fy, 0), min(xs.max()+fx, w-1), min(ys.max()+fy, h-1)])
+    for i in df.index[df.qc_ok]: CAIXAS[i] = box_de(cv2.imread(f"results/masks/mascara_frame_{i:03d}.png", 0) > 0)
+print("fonte das caixas:", FONTE_CAIXA, "|", len(CAIXAS), "quadros com caixa | sem detecção:", SEM_DET)
+pd.DataFrame(dict(frame=sorted(CAIXAS) + SEM_DET, tem_caixa=[1] * len(CAIXAS) + [0] * len(SEM_DET))).sort_values("frame").to_csv("results/metrics/cobertura_caixas.csv", index=False)
+""")
+md("## 4. SAM 2 por quadro (prompt de caixa)\nA máscara automática é uma **proposta a revisar**, não uma referência perfeita. A concordância com o método clássico mede consistência, não acurácia.")
 code("""
 from pluma.atributos import atributos_mascara
-def box_de(mask, folga=.04):
-    ys, xs = np.nonzero(mask); h, w = mask.shape; fx, fy = folga * (xs.max()-xs.min()), folga * (ys.max()-ys.min())
-    return np.array([max(xs.min()-fx, 0), max(ys.min()-fy, 0), min(xs.max()+fx, w-1), min(ys.max()+fy, h-1)])
 linhas, sam_masks = [], {}
-for i in df.index[df.qc_ok]:
+for i, box in CAIXAS.items():
     im = cv2.cvtColor(cv2.imread(f"data/frames/frame_{i:03d}.jpg"), cv2.COLOR_BGR2RGB)
-    cl = cv2.imread(f"results/masks/mascara_frame_{i:03d}.png", 0) > 0
-    if cl.sum() < 100: continue
-    predictor.set_image(im); box = box_de(cl); ponto = np.array([[df.cx[i], df.cy[i]]])
-    masks, scores, _ = predictor.predict(point_coords=ponto, point_labels=np.array([1]), box=box[None, :], multimask_output=True)
-    k = int(np.argmax(scores)); m = masks[k].astype(bool); sam_masks[i] = m
+    predictor.set_image(im)
+    masks, scores, _ = predictor.predict(point_coords=None, point_labels=None, box=box[None, :], multimask_output=False)
+    m = masks[0].astype(bool); sam_masks[i] = m
     cv2.imwrite(f"results/masks_sam2/mascara_sam2_{i:03d}.png", m.astype(np.uint8) * 255)
-    iou = (m & cl).sum() / max((m | cl).sum(), 1)
-    linhas.append(dict(frame=i, score_sam2=float(scores[k]), iou_sam2_vs_classico=float(iou), **atributos_mascara(m, (df.src1_x[i], df.src1_y[i]))))
-S = pd.DataFrame(linhas); S.to_csv("results/metrics/sam2_por_quadro.csv", index=False)
+    cl = cv2.imread(f"results/masks/mascara_frame_{i:03d}.png", 0) > 0
+    linhas.append(dict(frame=i, score_sam2=float(scores[0]), iou_sam2_vs_classico=float((m & cl).sum() / max((m | cl).sum(), 1)), **atributos_mascara(m, (df.src1_x[i], df.src1_y[i]))))
+S = pd.DataFrame(linhas).set_index("frame"); S.to_csv("results/metrics/sam2_por_quadro.csv")
 print(S[["score_sam2", "iou_sam2_vs_classico", "frac_area", "dx_fonte_px", "incl_eixo_deg"]].describe().round(3))
 """)
-code("""
-from pluma.viz import triptico
-ids = list(S.frame.iloc[[len(S)//8, len(S)//2, -4]])
-fig, axs = plt.subplots(3, 3, figsize=(13, 8.3))
-for i, ax in zip(ids, axs):
-    triptico(cv2.imread(f"data/frames/frame_{i:03d}.jpg"), sam_masks[i], f"quadro {i}", axs=ax, fs=8)
-plt.tight_layout(); plt.savefig("results/figures/triptico_sam2.png", dpi=140); plt.show()
-""")
 md("""
-## 3. YOLO (opcional)
-Com **um único vídeo**, qualquer divisão treino/val/teste é temporal (blocos de quadros) e os quadros vizinhos são muito parecidos; as métricas **superestimam** o desempenho em outras cenas. Os rótulos aqui são caixas geradas das máscaras clássicas (não anotação manual). Use para demonstrar o fluxo; para resultados válidos, anote à mão e inclua outras filmagens.
+## 5. Revisão visual das máscaras (obrigatória)
+Gere a folha de revisão, **olhe cada máscara** e preencha `results/metrics/revisao_visual.csv` (colunas `decisao` = `aprovada` / `parcial` / `rejeitada`, e `observacao`). Atributos e Δc usam só máscaras **aprovadas** (e, opcionalmente, parciais). Critérios sugeridos: aprovada = contorno acompanha o núcleo visível da pluma; parcial = falta fumaça fina ou inclui céu/neblina; rejeitada = vaza para fundo/árvores ou perde a pluma.
 """)
 code("""
-from ultralytics import YOLO
-import shutil
-split = lambda i: "train" if i < 28 else ("val" if i < 37 else "test")       # blocos temporais: 0-27 / 28-36 / 37-46
-for sp in ("train", "val", "test"):
-    os.makedirs(f"data/yolo/images/{sp}", exist_ok=True); os.makedirs(f"data/yolo/labels/{sp}", exist_ok=True)
-for i in df.index[df.qc_ok]:
-    cl = cv2.imread(f"results/masks/mascara_frame_{i:03d}.png", 0) > 0
-    if cl.sum() < 100: continue
-    ys, xs = np.nonzero(cl); H_, W_ = cl.shape; sp = split(i)
-    shutil.copy(f"data/frames/frame_{i:03d}.jpg", f"data/yolo/images/{sp}/frame_{i:03d}.jpg")
-    open(f"data/yolo/labels/{sp}/frame_{i:03d}.txt", "w").write(f"0 {(xs.min()+xs.max())/2/W_:.6f} {(ys.min()+ys.max())/2/H_:.6f} {(xs.max()-xs.min())/W_:.6f} {(ys.max()-ys.min())/H_:.6f}\\n")
-open("data/yolo/data.yaml", "w").write(f"path: {os.path.abspath('data/yolo')}\\ntrain: images/train\\nval: images/val\\ntest: images/test\\nnames:\\n  0: pluma\\n")
-model = YOLO("yolo11n.pt"); model.train(data="data/yolo/data.yaml", epochs=50, imgsz=960, seed=SEED, patience=15, project="results", name="yolo_treino", exist_ok=True)
-met = model.val(data="data/yolo/data.yaml", split="test", imgsz=960)
-pd.DataFrame([dict(precisao=met.box.mp, recall=met.box.mr, mAP50=met.box.map50, mAP50_95=met.box.map)]).round(3).to_csv("results/metrics/yolo_teste.csv", index=False)
-shutil.copy("results/yolo_treino/weights/best.pt", "models/best.pt"); print(pd.read_csv("results/metrics/yolo_teste.csv"))
+cols = 6; ks = sorted(sam_masks); rows_ = (len(ks) + cols - 1) // cols
+fig, axs = plt.subplots(rows_, cols, figsize=(3.2 * cols, 2.0 * rows_))
+for a in axs.ravel(): a.axis("off")
+for a, i in zip(axs.ravel(), ks):
+    im = cv2.cvtColor(cv2.imread(f"data/frames/frame_{i:03d}.jpg"), cv2.COLOR_BGR2RGB); o = im.copy(); m = sam_masks[i]
+    o[m] = (0.5 * o[m] + 0.5 * np.array([30, 144, 255])).astype(np.uint8); cnt, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); cv2.drawContours(o, cnt, -1, (255, 255, 255), 4)
+    a.imshow(cv2.resize(o, None, fx=.25, fy=.25)); a.set_title(f"quadro {i}", fontsize=8)
+plt.tight_layout(); plt.savefig("results/figures/revisao_mascaras_sam2.png", dpi=130); plt.show()
+f_rev = "results/metrics/revisao_visual.csv"
+if not os.path.exists(f_rev): pd.DataFrame(dict(frame=ks, decisao="", observacao="", revisor="PhilipeJevoux")).to_csv(f_rev, index=False); print("criado", f_rev, "-> preencha e rode a célula seguinte")
 """)
-md("## 4. ERA5 e comparação com o deslocamento aparente\nO ERA5 é horário e o vídeo dura 23 s: há **um único instante** de vento (14:00 local = 17:00 UTC). A comparação é qualitativa (direção/sinal), não estatística.")
+code("""
+REV = pd.read_csv(f_rev).set_index("frame"); REV["decisao"] = REV.decisao.fillna("").str.strip().str.lower()
+print(REV.decisao.value_counts().to_dict())
+APROV = [i for i in ks if REV.decisao.get(i, "") in ("aprovada",)]
+if not APROV: print("ATENÇÃO: nenhuma máscara aprovada ainda; usando TODAS (provisório).", ); APROV = ks
+print(len(APROV), "máscaras usadas nos atributos")
+""")
+md("## 6. Atributos e deslocamento aparente Δc\nΔc_t = c_{t+1} − c_t (pixels, câmera estabilizada). **Não** é velocidade do vento nem trajetória prevista. Pares sem máscara aprovada ficam como lacuna.")
+code("""
+from pluma.temporal import deslocamentos
+A = S.loc[APROV]; cols_a = ["area_px", "frac_area", "w_px", "h_px", "razao_wh", "cx", "cy", "incl_eixo_deg", "alongamento", "dx_fonte_px", "dy_fonte_px"]
+A[cols_a].describe().round(3).to_csv("results/metrics/caracterizacao_pluma_sam2.csv"); print(A[cols_a].median().round(3))
+Mcam = np.load("results/metrics/camera_M.npy")
+DT = deslocamentos({i: sam_masks[i] for i in APROV}, Mcam, set(APROV), META["intervalo_s"]); DT.to_csv("results/metrics/deslocamentos_sam2.csv", index=False)
+print(DT.motivo.value_counts().to_dict()); v = DT[DT.motivo.isin(["ok", "criterio_iou_ou_distancia"])]
+print("pares:", len(v), "| associados:", int(v.associado.sum()), "| IoU mediano:", round(v.iou.median(), 3), "| desloc. mediano (px):", round(v.desloc_px.median(), 1))
+""")
+md("## 7. ERA5 e comparação com o deslocamento aparente\nO ERA5 é horário e o vídeo dura 23 s: há **um único instante** de vento (14:00 local = 17:00 UTC). A comparação é qualitativa (direção/sinal), não estatística.")
 code("""
 from pluma.era5_nc import Era5, cam_comp, vel, dir_para, dir_de
 e = Era5("data/meteorologia/era5_pradopolis_2026-11-06.nc")
 u, v, T = [float(x[0]) for x in e.at(META["cam_lat"], META["cam_lon"], META["inicio_epoch_utc"])]
 c, a = cam_comp(u, v, META["cam_az"])
 print(f"u={u:.2f} v={v:.2f} | {vel(u,v):.2f} m/s | para {dir_para(u,v):.0f}° / de {dir_de(u,v):.0f}° | t2m {T:.1f} °C | transversal {c:+.2f} m/s | ao longo {a:+.2f} m/s")
-V = S
-print("deslocamento horizontal mediano (SAM 2), fração da largura:", round(float((V.dx_fonte_px/1920).median()), 3), "| sinal ERA5 transversal:", np.sign(c))
+print("deslocamento horizontal mediano (SAM 2), fração da largura:", round(float((A.dx_fonte_px/1920).median()), 3), "| sinal ERA5 transversal:", np.sign(c))
 print(pd.read_csv("results/metrics/sensibilidade_azimute.csv"))
 """)
-md("## 5. Registro")
+md("## 8. Registro")
 code("""
-json.dump(dict(versoes=vers, device=str(device), data_video=META["data_local"], n_quadros=int(len(df)), n_validos=int(df.qc_ok.sum()),
+json.dump(dict(versoes=vers, device=str(device), data_video=META["data_local"], n_quadros=int(len(df)), n_validos=int(df.qc_ok.sum()), fonte_caixas=FONTE_CAIXA, n_mascaras_aprovadas=int(len(APROV)),
                ts=time.strftime("%Y-%m-%d %H:%M:%S")), open("results/log_execucao.json", "w"), indent=1)
 """)
 cells = []
@@ -139,7 +156,7 @@ for t, s in C:
     if t == "code": c.update(execution_count=None, outputs=[])
     cells.append(c)
 json.dump({"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}, "accelerator": "GPU", "colab": {"provenance": [], "gpu_type": "T4"}}, "nbformat": 4, "nbformat_minor": 5},
-          open("notebooks/projeto_pluma_real.ipynb", "w"), indent=1, ensure_ascii=False)
+          open("notebooks/01_sam2_atributos_era5_colab.ipynb", "w"), indent=1, ensure_ascii=False)
 import ast
 for t, s in C:
     if t == "code": ast.parse("\n".join(l for l in s.split("\n") if not l.strip().startswith("!")).replace("        !", "        #!"))

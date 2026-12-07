@@ -1,0 +1,16 @@
+# Registro de decisões e alterações
+| # | Decisão | Motivo |
+|---|---|---|
+| 1 | Vídeo único e real da usina (06/11/2026) como **teste independente** | O enunciado pede validar com o vídeo capturado; o treino não pode usar quadros dele (quadros vizinhos vazariam). |
+| 2 | Primeira versão do notebook treinava o YOLO **no próprio vídeo** (blocos temporais) → **substituída** por treino em dados externos (`02_treino_yolo_colab`) | Violava a regra de não separar quadros parecidos entre treino e teste. |
+| 3 | 2 quadros/s (47 quadros) | Movimento visível entre quadros sem redundância excessiva; JPEG qualidade 95; sem redimensionar. |
+| 4 | Estabilização da câmera por ORB+RANSAC (similaridade) na metade inferior | Filmagem em mão (deslocamentos de até ~270 px); Δc só faz sentido no quadro de referência. |
+| 5 | Quadros 21–23 **reprovados** (|dy| > 150 px) | A inclinação brusca faz o modelo de céu falhar e a máscara vazar para a neblina do horizonte. Registrado como `quadro_reprovado_qc`, sem interpolar. |
+| 6 | Método clássico (modelo de céu + GrabCut) usado como linha de base e para gerar sugestões de caixas | Ambiente de desenvolvimento sem GPU; **não é referência de verdade**. |
+| 7 | SAM 2 com prompt de caixa **do YOLO**; máscara tratada como proposta a revisar | Seção 7 do enunciado. |
+| 8 | Revisão visual manual obrigatória (`revisao_visual.csv`); atributos só de máscaras aprovadas | "A partir de uma máscara validada, podem ser extraídos atributos". |
+| 9 | Atributos em pixels/proporções; sem metros | Sem calibração da câmera. |
+| 10 | Associação temporal: IoU ≥ 0,3 e distância ≤ 100 px; lacunas explícitas | Seção 8 do enunciado. |
+| 11 | ERA5 interpolado (bilinear + linear no tempo) no ponto da câmera; comparação **qualitativa** (um único instante) | ERA5 é horário e grade de ~25 km; o vídeo dura 23 s. |
+| 12 | Posição, azimute e horário aproximados informados pelo autor do vídeo; sensibilidade ao azimute (76°–116°) | Incerteza de geolocalização exigida pelo enunciado. |
+| 13 | Super-resolução ×3 (EDSR via OpenCV, local) avaliada nos mesmos quadros com e sem SR | Seção 5; Real-ESRGAN pode ser adicionado no Colab. |
