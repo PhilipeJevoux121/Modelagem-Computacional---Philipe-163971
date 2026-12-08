@@ -4,6 +4,8 @@
 
 Projeto final: detecção, segmentação e análise temporal de uma pluma de fumaça em vídeo real, com comparação com o vento do ERA5.
 
+Vídeo resumo: https://youtu.be/mXburlS06MY
+
 ## Sumário
 
 - [1. Introdução e objetivo](#1-introdução-e-objetivo)
