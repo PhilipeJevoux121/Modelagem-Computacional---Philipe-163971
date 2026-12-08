@@ -28,7 +28,7 @@ Os resultados mais sólidos são a caracterização geométrica e temporal da pl
 
 ## 2. Perguntas de pesquisa e respostas
 
-Formulei cinco perguntas que os dados permitem verificar. A tabela resume a resposta de cada uma; os detalhes estão nas seções seguintes.
+Formuladas cinco perguntas que os dados permitem verificar. A tabela resume a resposta de cada uma; os detalhes estão nas seções seguintes.
 
 | # | Pergunta | Resposta | Seção |
 | --- | --- | --- | --- |
